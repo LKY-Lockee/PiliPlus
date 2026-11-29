@@ -1038,9 +1038,6 @@ class UgreenIntroController extends CommonIntroController {
   }
 
   void showEpisodePanel() {
-    if (!hasEpisodes) {
-      return;
-    }
     final context = Get.context;
     if (context == null || !context.mounted) {
       return;
