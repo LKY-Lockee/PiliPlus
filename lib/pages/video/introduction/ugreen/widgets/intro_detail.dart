@@ -2,19 +2,24 @@ import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/models_new/ugreen/detail.dart';
+import 'package:PiliPlus/models_new/ugreen/filter_options.dart';
 import 'package:PiliPlus/pages/common/slide/common_slide_page.dart';
+import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class UgreenIntroPanel extends CommonSlidePage {
   final UgreenVideoSummary item;
   final List<UgreenActorDetail> actors;
+  final Rx<UgreenFilterOptions?> filterOptions;
 
   const UgreenIntroPanel({
     super.key,
     required this.item,
     required this.actors,
+    required this.filterOptions,
   });
 
   @override
@@ -156,6 +161,39 @@ class _UgreenIntroDetailState extends State<UgreenIntroPanel>
             style: textStyle,
           ),
         ],
+        Obx(() {
+          final options = widget.filterOptions.value;
+          if (options == null) {
+            return const SizedBox.shrink();
+          }
+          final tags = options.tagNames(
+            widget.item.countryList,
+            widget.item.styleList,
+          );
+          if (tags.isEmpty) {
+            return const SizedBox.shrink();
+          }
+          return Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: tags
+                  .map(
+                    (item) => SearchText(
+                      fontSize: 13,
+                      text: item,
+                      onTap: (tagName) => Get.toNamed(
+                        '/searchResult',
+                        parameters: {'keyword': tagName},
+                      ),
+                      onLongPress: Utils.copyText,
+                    ),
+                  )
+                  .toList(),
+            ),
+          );
+        }),
       ],
     );
   }

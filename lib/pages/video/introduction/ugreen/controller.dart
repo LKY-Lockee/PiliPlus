@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/ugreen/detail.dart';
+import 'package:PiliPlus/models_new/ugreen/filter_options.dart';
 import 'package:PiliPlus/models_new/ugreen/play.dart';
 import 'package:PiliPlus/models_new/ugreen/related.dart';
 import 'package:PiliPlus/models_new/ugreen/transcode.dart';
@@ -28,6 +29,7 @@ class UgreenIntroController extends CommonIntroController {
   final service = UgreenService.to;
 
   final Rxn<UgreenVideoSummary> video = Rxn<UgreenVideoSummary>();
+  final Rxn<UgreenFilterOptions> filterOptions = Rxn<UgreenFilterOptions>();
   final RxList<UgreenPlayEpisode> episodes = <UgreenPlayEpisode>[].obs;
   final RxList<UgreenSeasonInfo> seasons = <UgreenSeasonInfo>[].obs;
   final RxList<UgreenActorDetail> actors = <UgreenActorDetail>[].obs;
@@ -52,6 +54,7 @@ class UgreenIntroController extends CommonIntroController {
   static const int _srcType = 2;
 
   Future<void>? _loading;
+  Future<void>? _filterOptionsLoading;
   final _random = Random.secure();
   int _runId = 0;
   bool _isLoadingShown = false;
@@ -206,7 +209,30 @@ class UgreenIntroController extends CommonIntroController {
     videoDetailCtr.plPlayerController.addPositionListener(
       onPositionChanged,
     );
+    loadFilterOptions();
     loadDetail();
+  }
+
+  Future<void> loadFilterOptions() {
+    if (filterOptions.value != null) {
+      return Future.value();
+    }
+    return _filterOptionsLoading ??= _loadFilterOptions();
+  }
+
+  Future<void> _loadFilterOptions() async {
+    try {
+      final current = service.session.value;
+      if (current == null) {
+        return;
+      }
+      final res = await UgreenMediaHttp.filterOptions(current);
+      if (!isClosed && res is Success<UgreenFilterOptions>) {
+        filterOptions.value = res.response;
+      }
+    } finally {
+      _filterOptionsLoading = null;
+    }
   }
 
   Future<void> loadDetail({bool force = false}) {
@@ -1043,9 +1069,14 @@ class UgreenIntroController extends CommonIntroController {
     if (context == null || !context.mounted) {
       return;
     }
+    unawaited(loadFilterOptions());
     videoDetailCtr.childKey.currentState?.showBottomSheet(
       constraints: const BoxConstraints(),
-      (context) => UgreenIntroPanel(item: data, actors: actors),
+      (context) => UgreenIntroPanel(
+        item: data,
+        actors: actors,
+        filterOptions: filterOptions,
+      ),
     );
   }
 

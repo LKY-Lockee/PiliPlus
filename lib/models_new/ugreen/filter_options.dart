@@ -31,6 +31,25 @@ class UgreenFilterOptions {
           const [],
     );
   }
+
+  List<String> tagNames(List<int> countryIds, List<int> styleIds) {
+    final countryNames = {for (final item in countryList) item.id: item.name};
+    final styleNames = {for (final item in styleList) item.id: item.name};
+    final tags = <String>{};
+    for (final id in countryIds) {
+      final name = countryNames[id];
+      if (id != 0 && name != null && name.isNotEmpty) {
+        tags.add(name);
+      }
+    }
+    for (final id in styleIds) {
+      final name = styleNames[id];
+      if (id != 0 && name != null && name.isNotEmpty) {
+        tags.add(name);
+      }
+    }
+    return tags.toList();
+  }
 }
 
 class UgreenFilterOption {
