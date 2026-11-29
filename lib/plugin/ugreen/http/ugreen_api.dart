@@ -14,6 +14,7 @@ abstract final class UgreenApi {
   static const String folderList = 'v1/video/poster_wall/media_lib/get_folder';
   static const String mediaList = 'v1/video/homepage/media_list';
   static const String videoAll = 'v1/video/all';
+  static const String videoFilterOptions = 'v1/video/media_lib/filter/options';
   static const String videoSearch = 'v2/video/search';
   static const String videoMovieDetail = 'v1/video/details/getMovie';
   static const String videoTvDetail = 'v2/video/details/getTV';

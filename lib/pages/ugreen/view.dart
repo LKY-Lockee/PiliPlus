@@ -9,6 +9,7 @@ import 'package:PiliPlus/pages/history/ugreen/view.dart';
 import 'package:PiliPlus/pages/ugreen/controller.dart';
 import 'package:PiliPlus/pages/ugreen/widgets/ugreen_card_v.dart';
 import 'package:PiliPlus/pages/ugreen/widgets/ugreen_card_wide.dart';
+import 'package:PiliPlus/pages/ugreen_index/view.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:get/get.dart';
@@ -95,6 +96,7 @@ class _UgreenPageState extends State<UgreenPage>
       required List<U> Function(T value) items,
       required Widget Function(U item) itemBuilder,
       VoidCallback? onRefresh,
+      String moreText = '查看全部',
       VoidCallback? onMore,
     }) {
       if (state is! Success<T>) {
@@ -132,7 +134,7 @@ class _UgreenPageState extends State<UgreenPage>
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: moreTextButton(
-                        text: '查看全部',
+                        text: moreText,
                         onTap: onMore,
                         color: theme.colorScheme.secondary,
                       ),
@@ -233,6 +235,10 @@ class _UgreenPageState extends State<UgreenPage>
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
       ),
+      moreText: '查看更多',
+      onMore: () => Get.to(
+        const UgreenIndexPage(indexType: -101),
+      ),
     );
     addRail(
       title: '文件夹',
@@ -275,6 +281,10 @@ class _UgreenPageState extends State<UgreenPage>
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
       ),
+      moreText: '查看更多',
+      onMore: () => Get.to(
+        const UgreenIndexPage(indexType: -102),
+      ),
     );
     addRail(
       title: '电视剧',
@@ -293,6 +303,10 @@ class _UgreenPageState extends State<UgreenPage>
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
       ),
+      moreText: '查看更多',
+      onMore: () => Get.to(
+        const UgreenIndexPage(indexType: -103),
+      ),
     );
     addRail(
       title: '其它',
@@ -310,6 +324,10 @@ class _UgreenPageState extends State<UgreenPage>
         ugVideoInfoId: item.ugVideoInfoId,
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
+      ),
+      moreText: '查看更多',
+      onMore: () => Get.to(
+        const UgreenIndexPage(indexType: -104),
       ),
     );
     return sections;
