@@ -160,7 +160,11 @@ class _SearchUgreenPanelState
             : '评分:${item.score.toStringAsFixed(1)}',
         meta: _join([
           item.year > 0 ? '${item.year}' : null,
-          item.localCount > 0 ? '共${item.localCount}集' : null,
+          item.type == 1
+              ? item.clarity.label
+              : item.localCount > 0
+              ? '共${item.localCount}集'
+              : null,
         ]),
         onTap: () => PageUtils.toUgreenPage(
           ugVideoInfoId: item.ugVideoInfoId,

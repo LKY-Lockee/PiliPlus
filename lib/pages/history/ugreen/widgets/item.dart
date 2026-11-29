@@ -176,6 +176,17 @@ class HistoryUgreenItem extends StatelessWidget {
   }
 
   Widget content(ThemeData theme) {
+    final videoInfo = item.videoInfo;
+    final String? subtitle;
+    if (videoInfo.type == 1) {
+      subtitle = videoInfo.clarityShow.isNotEmpty
+          ? videoInfo.clarityShow
+          : videoInfo.clarity.label;
+    } else if (videoInfo.localCount > 0) {
+      subtitle = '共${videoInfo.localCount}集';
+    } else {
+      subtitle = null;
+    }
     return Expanded(
       child: Column(
         spacing: 2,
@@ -204,9 +215,9 @@ class HistoryUgreenItem extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           const Spacer(),
-          if (item.videoInfo.localCount > 0)
+          if (subtitle != null)
             Text(
-              "共${item.videoInfo.localCount}集",
+              subtitle,
               style: TextStyle(
                 fontSize: theme.textTheme.labelMedium!.fontSize,
                 color: theme.colorScheme.outline,

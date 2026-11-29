@@ -390,9 +390,10 @@ class UgreenIntroController extends CommonIntroController {
     var bestTime = -1;
     for (var i = 0; i < episode.files.length; i++) {
       final file = episode.files[i];
-      if (file.clarity > bestClarity ||
-          (file.clarity == bestClarity && file.currentPlayTime > bestTime)) {
-        bestClarity = file.clarity;
+      final clarity = file.clarity.value;
+      if (clarity > bestClarity ||
+          (clarity == bestClarity && file.currentPlayTime > bestTime)) {
+        bestClarity = clarity;
         bestTime = file.currentPlayTime;
         bestIndex = i;
       }

@@ -1,3 +1,5 @@
+import 'package:PiliPlus/models_new/ugreen/clarity.dart';
+
 class UgreenRelatedVideo {
   final int ugVideoInfoId;
   final int doubanId;
@@ -35,7 +37,7 @@ class UgreenRelatedVideo {
   final String lastPlayFilePath;
   final int ctime;
   final int utime;
-  final int clarity;
+  final UgreenClarity clarity;
   final int localCount;
 
   const UgreenRelatedVideo({
@@ -121,7 +123,7 @@ class UgreenRelatedVideo {
       lastPlayFilePath: json['last_play_file_path'] as String,
       ctime: json['ctime'] as int,
       utime: json['utime'] as int,
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       localCount: json['local_count'] as int,
     );
   }

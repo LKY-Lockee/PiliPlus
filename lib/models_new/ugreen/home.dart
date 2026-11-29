@@ -1,3 +1,5 @@
+import 'package:PiliPlus/models_new/ugreen/clarity.dart';
+
 class UgreenHomeData {
   final UgreenHomeSection<UgreenHomeHistory> recentlyPlayedArr;
   final UgreenHomeSection<UgreenHomeVideo> recentlyUpdateArr;
@@ -70,7 +72,7 @@ class UgreenHomeVideo {
   final String backdropPath;
   final String language;
   final String categoryId;
-  final int clarity;
+  final UgreenClarity clarity;
   final int mediaLibSetId;
   final String collectionId;
   final int useNfo;
@@ -136,7 +138,7 @@ class UgreenHomeVideo {
       backdropPath: json['backdrop_path'] as String,
       language: json['language'] as String,
       categoryId: json['category_id'] as String,
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       mediaLibSetId: json['media_lib_set_id'] as int,
       collectionId: json['collection_id'] as String,
       useNfo: json['use_nfo'] as int,
@@ -171,7 +173,7 @@ class UgreenHomeHistory {
   final String backdropPath;
   final String language;
   final String categoryId;
-  final int clarity;
+  final UgreenClarity clarity;
   final int mediaLibSetId;
   final String collectionId;
   final int useNfo;
@@ -255,7 +257,7 @@ class UgreenHomeHistory {
       backdropPath: json['backdrop_path'] as String,
       language: json['language'] as String,
       categoryId: json['category_id'] as String,
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       mediaLibSetId: json['media_lib_set_id'] as int,
       collectionId: json['collection_id'] as String,
       useNfo: json['use_nfo'] as int,

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/models_new/ugreen/clarity.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
 
 class HistoryUgreenItemModel with MultiSelectData {
@@ -55,7 +56,7 @@ class HistoryUgreenVideoInfo {
   final String language;
   final String categoryId;
   final String oldCategoryId;
-  final int clarity;
+  final UgreenClarity clarity;
   final String clarityShow;
   final String imageQuality;
   final String audioQuality;
@@ -152,7 +153,7 @@ class HistoryUgreenVideoInfo {
       language: json['language'] as String,
       categoryId: json['category_id'] as String,
       oldCategoryId: json['old_category_id'] as String,
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       clarityShow: json['clarity_show'] as String,
       imageQuality: json['image_quality'] as String,
       audioQuality: json['audio_quality'] as String,

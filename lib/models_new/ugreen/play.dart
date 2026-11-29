@@ -1,3 +1,4 @@
+import 'package:PiliPlus/models_new/ugreen/clarity.dart';
 import 'package:PiliPlus/models_new/ugreen/detail.dart';
 
 class UgreenPlayEpisode {
@@ -91,7 +92,7 @@ class UgreenPlayFile {
   final String path;
   final String showPath;
   final int duration;
-  final int clarity;
+  final UgreenClarity clarity;
   final num progress;
   final int currentPlayTime;
   final int watchStatus;

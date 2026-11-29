@@ -86,7 +86,7 @@ class SearchUgreenItem extends StatelessWidget {
                     if (!meta.isNullOrEmpty)
                       Text(
                         meta!,
-                        maxLines: 2,
+                        maxLines: 4,
                         overflow: .ellipsis,
                         style: style,
                       ),

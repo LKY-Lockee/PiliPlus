@@ -1,5 +1,9 @@
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/badge.dart';
+import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/models/common/badge_type.dart';
+import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 // 视频卡片 - 三卡布局
@@ -8,12 +12,21 @@ class UgreenCardWide extends StatelessWidget {
     super.key,
     required this.title,
     required this.covers,
-    required this.subtitle,
+    this.score,
+    this.badge,
+    this.subtitle,
+    this.onTap,
   });
 
   final String title;
   final List<String> covers;
-  final String subtitle;
+  final String? score;
+  final String? badge;
+  final String? subtitle;
+  final VoidCallback? onTap;
+
+  void onLongPress() =>
+      imageSaveDialog(title: title, cover: covers.firstOrNull);
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +39,9 @@ class UgreenCardWide extends StatelessWidget {
       shape: const RoundedRectangleBorder(borderRadius: Style.mdRadius),
       child: InkWell(
         borderRadius: Style.mdRadius,
-        onTap: () {},
+        onLongPress: onLongPress,
+        onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
+        onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -36,28 +51,47 @@ class UgreenCardWide extends StatelessWidget {
                 builder: (context, boxConstraints) {
                   final double maxWidth = boxConstraints.maxWidth;
                   final double maxHeight = boxConstraints.maxHeight;
-                  if (visibleCovers.isEmpty) {
-                    return NetworkImgLayer(
-                      src: '',
-                      width: maxWidth,
-                      height: maxHeight,
-                      borderRadius: BorderRadius.zero,
-                    );
-                  }
-                  final double itemWidth = maxWidth / visibleCovers.length;
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  return Stack(
+                    clipBehavior: Clip.none,
                     children: [
-                      for (final cover in visibleCovers)
-                        Expanded(
-                          child: NetworkImgLayer(
-                            src: cover,
-                            width: itemWidth,
-                            height: maxHeight,
-                            cacheWidth: false,
-                            borderRadius: BorderRadius.zero,
-                          ),
+                      if (visibleCovers.isEmpty)
+                        NetworkImgLayer(
+                          src: '',
+                          width: maxWidth,
+                          height: maxHeight,
+                          borderRadius: BorderRadius.zero,
+                        )
+                      else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final cover in visibleCovers)
+                              Expanded(
+                                child: NetworkImgLayer(
+                                  src: cover,
+                                  width: maxWidth / visibleCovers.length,
+                                  height: maxHeight,
+                                  cacheWidth: false,
+                                  borderRadius: BorderRadius.zero,
+                                ),
+                              ),
+                          ],
                         ),
+                      PBadge(
+                        text: score,
+                        top: 6,
+                        left: 6,
+                        right: 6,
+                        alignment: .right,
+                      ),
+                      PBadge(
+                        text: badge,
+                        bottom: 6,
+                        left: 6,
+                        right: 6,
+                        alignment: .left,
+                        type: PBadgeType.gray,
+                      ),
                     ],
                   );
                 },
@@ -92,11 +126,12 @@ class UgreenCardWide extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 1),
-            Text(
-              subtitle,
-              maxLines: 1,
-              style: style,
-            ),
+            if (subtitle != null)
+              Text(
+                subtitle!,
+                maxLines: 1,
+                style: style,
+              ),
           ],
         ),
       ),

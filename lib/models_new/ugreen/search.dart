@@ -1,4 +1,5 @@
 import 'package:PiliPlus/models/search/result.dart';
+import 'package:PiliPlus/models_new/ugreen/clarity.dart';
 
 enum UgreenSearchType {
   all('全部', 1),
@@ -128,7 +129,7 @@ class UgreenSearchMedia {
   final String lastPlayFilePath;
   final num score;
   final List<String> filePath;
-  final int clarity;
+  final UgreenClarity clarity;
   final int duration;
   final String videoQuality;
   final String audioQuality;
@@ -212,7 +213,7 @@ class UgreenSearchMedia {
       lastPlayFilePath: json['last_play_file_path'] as String,
       score: json['score'] as num,
       filePath: (json['file_path'] as List?)?.cast() ?? const [],
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       duration: json['duration'] as int,
       videoQuality: json['video_quality'] as String,
       audioQuality: json['audio_quality'] as String,
@@ -306,7 +307,7 @@ class UgreenSearchFile {
   final String fileName;
   final String filePath;
   final String folderPath;
-  final int clarity;
+  final UgreenClarity clarity;
   final String clarityShow;
   final int mediaLibSetId;
   final int ugVideoInfoId;
@@ -336,7 +337,7 @@ class UgreenSearchFile {
       fileName: json['file_name'] as String,
       filePath: json['file_path'] as String,
       folderPath: json['folder_path'] as String,
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       clarityShow: json['clarity_show'] as String,
       mediaLibSetId: json['media_lib_set_id'] as int,
       ugVideoInfoId: json['ug_video_info_id'] as int,

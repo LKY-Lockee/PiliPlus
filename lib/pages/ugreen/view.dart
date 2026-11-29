@@ -173,16 +173,24 @@ class _UgreenPageState extends State<UgreenPage>
     addRail(
       title: '最近播放',
       state: controller.homeState.value,
-      itemWidth: Grid.smallCardWidth / 2,
-      coverAspectRatio: 0.75,
+      itemWidth: Grid.smallCardWidth / 1.25,
+      coverAspectRatio: Style.aspectRatio16x9,
       items: (data) => data.recentlyPlayedArr.videoArr,
-      itemBuilder: (item) => _buildVideoCard(
+      itemBuilder: (item) => _buildWideVideoCard(
         title: item.name,
         categoryId: item.categoryId,
+        coverPath: item.coverPath,
+        backdropPath: item.backdropPath,
         posterPath: item.posterPath,
         score: item.score,
         year: item.year,
-        localCount: item.localCount,
+        subtitle: item.type == 1
+            ? '已看 ${(item.progress * 100).toStringAsFixed(1)}%'
+            : [
+                '看到第${item.episode}集',
+                if (item.epName.isNotEmpty) (item.epName),
+                '共${item.localCount}集',
+              ].join(' · '),
         ugVideoInfoId: item.ugVideoInfoId,
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
@@ -207,7 +215,11 @@ class _UgreenPageState extends State<UgreenPage>
         posterPath: item.posterPath,
         score: item.score,
         year: item.year,
-        localCount: item.localCount,
+        subtitle: item.type == 1
+            ? item.clarity.label
+            : item.localCount <= 0
+            ? ''
+            : '共${item.localCount}集',
         ugVideoInfoId: item.ugVideoInfoId,
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
@@ -230,7 +242,11 @@ class _UgreenPageState extends State<UgreenPage>
         posterPath: item.posterPath,
         score: item.score,
         year: item.year,
-        localCount: item.localCount,
+        subtitle: item.type == 1
+            ? item.clarity.label
+            : item.localCount <= 0
+            ? ''
+            : '共${item.localCount}集',
         ugVideoInfoId: item.ugVideoInfoId,
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
@@ -246,7 +262,7 @@ class _UgreenPageState extends State<UgreenPage>
       itemWidth: Grid.smallCardWidth / 1.25,
       coverAspectRatio: Style.aspectRatio16x9,
       items: (data) => data.folderArr,
-      itemBuilder: (item) => _buildWideCard(
+      itemBuilder: (item) => _buildWideLibCard(
         title: item.showPath.split('/').last,
         covers: item.covers,
         itemCount: item.count,
@@ -258,7 +274,7 @@ class _UgreenPageState extends State<UgreenPage>
       itemWidth: Grid.smallCardWidth / 1.25,
       coverAspectRatio: Style.aspectRatio16x9,
       items: (data) => data.mediaLibInfoList,
-      itemBuilder: (item) => _buildWideCard(
+      itemBuilder: (item) => _buildWideLibCard(
         title: item.mediaName,
         covers: item.videoCount < 3 ? item.backdropPaths : item.posterPaths,
         itemCount: item.videoCount,
@@ -276,7 +292,11 @@ class _UgreenPageState extends State<UgreenPage>
         posterPath: item.posterPath,
         score: item.score,
         year: item.year,
-        localCount: item.localCount,
+        subtitle: item.type == 1
+            ? item.clarity.label
+            : item.localCount <= 0
+            ? ''
+            : '共${item.localCount}集',
         ugVideoInfoId: item.ugVideoInfoId,
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
@@ -298,7 +318,11 @@ class _UgreenPageState extends State<UgreenPage>
         posterPath: item.posterPath,
         score: item.score,
         year: item.year,
-        localCount: item.localCount,
+        subtitle: item.type == 1
+            ? item.clarity.label
+            : item.localCount <= 0
+            ? ''
+            : '共${item.localCount}集',
         ugVideoInfoId: item.ugVideoInfoId,
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
@@ -320,7 +344,11 @@ class _UgreenPageState extends State<UgreenPage>
         posterPath: item.posterPath,
         score: item.score,
         year: item.year,
-        localCount: item.localCount,
+        subtitle: item.type == 1
+            ? item.clarity.label
+            : item.localCount <= 0
+            ? ''
+            : '共${item.localCount}集',
         ugVideoInfoId: item.ugVideoInfoId,
         mediaLibSetId: item.mediaLibSetId,
         type: item.type,
@@ -339,7 +367,7 @@ class _UgreenPageState extends State<UgreenPage>
     required String posterPath,
     required num score,
     required int year,
-    required int localCount,
+    required String? subtitle,
     required int ugVideoInfoId,
     required int mediaLibSetId,
     required int type,
@@ -354,7 +382,7 @@ class _UgreenPageState extends State<UgreenPage>
       ),
       score: score <= 0 ? null : '${score.toStringAsFixed(1)} 分',
       badge: year <= 0 ? null : year.toString(),
-      subtitle: localCount <= 0 ? null : '共$localCount集',
+      subtitle: subtitle,
       onTap: () => PageUtils.toUgreenPage(
         ugVideoInfoId: ugVideoInfoId,
         mediaLibSetId: mediaLibSetId,
@@ -365,7 +393,47 @@ class _UgreenPageState extends State<UgreenPage>
     );
   }
 
-  Widget _buildWideCard({
+  Widget _buildWideVideoCard({
+    required String title,
+    required String categoryId,
+    required String coverPath,
+    required String backdropPath,
+    required String posterPath,
+    required num score,
+    required int year,
+    required String? subtitle,
+    required int ugVideoInfoId,
+    required int mediaLibSetId,
+    required int type,
+    String? initialFilePath,
+    int? initialEpisode,
+  }) {
+    return UgreenCardWide(
+      title: title,
+      covers: [
+        controller.coverUrl(
+          categoryId: categoryId,
+          posterPath: coverPath.isEmpty
+              ? backdropPath.isEmpty
+                    ? posterPath
+                    : backdropPath
+              : coverPath,
+        ),
+      ],
+      score: score <= 0 ? null : '${score.toStringAsFixed(1)} 分',
+      badge: year <= 0 ? null : year.toString(),
+      subtitle: subtitle,
+      onTap: () => PageUtils.toUgreenPage(
+        ugVideoInfoId: ugVideoInfoId,
+        mediaLibSetId: mediaLibSetId,
+        type: type,
+        initialFilePath: initialFilePath,
+        initialEpisode: initialEpisode,
+      ),
+    );
+  }
+
+  Widget _buildWideLibCard({
     required String title,
     required List<String> covers,
     required int itemCount,

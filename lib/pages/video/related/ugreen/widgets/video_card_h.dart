@@ -87,6 +87,7 @@ class VideoCardH extends StatelessWidget {
   Widget content(ThemeData theme) {
     final meta = [
       if (videoItem.year > 0) '${videoItem.year}',
+      if (videoItem.type == 1) videoItem.clarity.label,
       if (videoItem.type == 2 && videoItem.localCount > 0)
         '共 ${videoItem.localCount} 集',
     ].join(' · ');

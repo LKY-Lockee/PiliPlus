@@ -22,6 +22,17 @@ class FavUgreenItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
+    final videoInfo = item.videoInfo;
+    final String? subtitle;
+    if (videoInfo.type == 1) {
+      subtitle = videoInfo.clarityShow.isNotEmpty
+          ? videoInfo.clarityShow
+          : videoInfo.clarity.label;
+    } else if (videoInfo.localCount > 0) {
+      subtitle = '共${videoInfo.localCount}集';
+    } else {
+      subtitle = null;
+    }
     return Material(
       type: MaterialType.transparency,
       child: Stack(
@@ -85,10 +96,10 @@ class FavUgreenItem extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(item.videoInfo.name),
-                        if (item.videoInfo.localCount > 0) ...[
+                        if (subtitle != null) ...[
                           const SizedBox(height: 6),
                           Text(
-                            "共${item.videoInfo.localCount}集",
+                            subtitle,
                             style: TextStyle(
                               fontSize: 13,
                               color: colorScheme.onSurfaceVariant,
@@ -97,7 +108,7 @@ class FavUgreenItem extends StatelessWidget {
                         ],
                         if (item.playStatus.episode > 0) ...[
                           SizedBox(
-                            height: item.videoInfo.localCount > 0 ? 2 : 6,
+                            height: subtitle != null ? 2 : 6,
                           ),
                           Text(
                             "看到第${item.playStatus.episode}集 ${DurationUtils.formatDuration(item.playStatus.currentPlayTime)}",

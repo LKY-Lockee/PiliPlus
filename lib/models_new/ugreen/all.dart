@@ -1,3 +1,5 @@
+import 'package:PiliPlus/models_new/ugreen/clarity.dart';
+
 class UgreenAllData {
   final bool canManage;
   final bool isLastPage;
@@ -52,7 +54,7 @@ class UgreenAllVideo {
   final int tmdbId;
   final int doubanId;
   final int useNfo;
-  final int clarity;
+  final UgreenClarity clarity;
   final int durationSeconds;
 
   const UgreenAllVideo({
@@ -104,7 +106,7 @@ class UgreenAllVideo {
       tmdbId: json['tmdb_id'] as int,
       doubanId: json['douban_id'] as int,
       useNfo: json['use_nfo'] as int,
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       durationSeconds: json['duration_seconds'] as int,
     );
   }

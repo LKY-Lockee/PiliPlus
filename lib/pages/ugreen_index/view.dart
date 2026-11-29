@@ -318,7 +318,9 @@ class _UgreenIndexPageState extends State<UgreenIndexPage> {
                         ? null
                         : '${item.score.toStringAsFixed(1)} 分',
                     badge: item.year <= 0 ? null : '${item.year}',
-                    subtitle: item.localCount <= 0
+                    subtitle: item.type == 1
+                        ? item.clarity.label
+                        : item.localCount <= 0
                         ? null
                         : '共${item.localCount}集',
                     onTap: () => PageUtils.toUgreenPage(

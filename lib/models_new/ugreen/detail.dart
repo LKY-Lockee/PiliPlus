@@ -1,3 +1,5 @@
+import 'package:PiliPlus/models_new/ugreen/clarity.dart';
+
 class UgreenVideoSummary {
   final int ugVideoInfoId;
   final int doubanId;
@@ -24,7 +26,7 @@ class UgreenVideoSummary {
   final String language;
   final String categoryId;
   final String oldCategoryId;
-  final int clarity;
+  final UgreenClarity clarity;
   final String clarityShow;
   final String imageQuality;
   final String audioQuality;
@@ -114,7 +116,7 @@ class UgreenVideoSummary {
       language: json['language'] as String,
       categoryId: json['category_id'] as String,
       oldCategoryId: json['old_category_id'] as String,
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       clarityShow: json['clarity_show'] as String,
       imageQuality: json['image_quality'] as String,
       audioQuality: json['audio_quality'] as String,
@@ -435,7 +437,7 @@ class UgreenTvEpisodeFile {
   final num progress;
   final int duration;
   final int size;
-  final int clarity;
+  final UgreenClarity clarity;
   final int currentPlayTime;
   final int watchStatus;
   final String isoTs;
@@ -465,7 +467,7 @@ class UgreenTvEpisodeFile {
       progress: json['progress'] as num,
       duration: json['duration'] as int,
       size: json['size'] as int,
-      clarity: json['clarity'] as int,
+      clarity: UgreenClarity.fromValue(json['clarity'] as int),
       currentPlayTime: json['current_play_time'] as int,
       watchStatus: json['watch_status'] as int,
       isoTs: json['iso_ts'] as String,
