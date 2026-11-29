@@ -743,6 +743,7 @@ class UgreenIntroController extends CommonIntroController {
       srcType: _srcType,
       subtitleIndex: -1,
       audioIndex: audioId ?? _currentAudioId(info),
+      preferH265: info.hdr10,
     );
     if (playRes is Error) {
       return null;
