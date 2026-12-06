@@ -998,6 +998,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   List<StreamSubscription>? _subscriptions;
   final Set<ValueChanged<Duration>> _positionListeners = {};
+  final Set<ValueChanged<Duration>> _seekListeners = {};
   final Set<ValueChanged<PlayerStatus>> _statusListeners = {};
 
   Timer? _wakeLockTimer;
@@ -1188,6 +1189,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _subscriptions = null;
   }
 
+  void _notifySeekListeners(Duration position) {
+    for (final listener in _seekListeners.toList()) {
+      listener(position);
+    }
+  }
+
   /// 跳转至指定位置
   Future<void> seekTo(Duration position) async {
     if (_playerCount == 0) return;
@@ -1198,6 +1205,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     try {
       await _videoPlayerController?.seek(position);
       _updateIOSPip(position);
+      _notifySeekListeners(position);
     } catch (e) {
       if (kDebugMode) debugPrint('seek failed: $e');
     }
@@ -1381,7 +1389,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
     if (!isLive && isCompleted) {
-      await videoPlayerController!.seek(Duration.zero);
+      await seekTo(Duration.zero);
       await videoPlayerController!.play();
     } else if (videoPlayerController!.state.playing) {
       await pause();
@@ -1553,6 +1561,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void removePositionListener(ValueChanged<Duration> listener) =>
       _positionListeners.remove(listener);
 
+  void addSeekListener(ValueChanged<Duration> listener) {
+    if (_playerCount == 0) return;
+    _seekListeners.add(listener);
+  }
+
+  void removeSeekListener(ValueChanged<Duration> listener) =>
+      _seekListeners.remove(listener);
+
   void addStatusLister(ValueChanged<PlayerStatus> listener) {
     if (_playerCount == 0) return;
     _statusListeners.add(listener);
@@ -1701,6 +1717,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     _removeListeners();
     _positionListeners.clear();
+    _seekListeners.clear();
     _statusListeners.clear();
     _stopWakeLockTimer();
     WakelockPlus.disable();

@@ -24,6 +24,7 @@ import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
+import 'package:PiliPlus/models_new/ugreen/subtitle.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
@@ -687,6 +688,85 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       /// 字幕
       BottomControlType.subtitle => Obx(
         () {
+          if (isUgreen) {
+            final ugreen = introController as UgreenIntroController;
+            final embedded = ugreen.embeddedSubtitles;
+            final external = ugreen.externalSubtitlePaths;
+            if (embedded.isEmpty && external.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            final val = ugreen.subtitleChoice.value;
+            return PopupMenuButton<UgreenSubtitleChoice>(
+              tooltip: '字幕',
+              requestFocus: false,
+              initialValue: val,
+              color: Colors.black.withValues(alpha: 0.8),
+              itemBuilder: (context) {
+                return [
+                  PopupMenuItem<UgreenSubtitleChoice>(
+                    value: const UgreenSubtitleOff(),
+                    height: 35,
+                    onTap: () =>
+                        ugreen.selectSubtitle(const UgreenSubtitleOff()),
+                    child: const Text(
+                      '关闭字幕',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  if (embedded.isNotEmpty)
+                    ...embedded.map(
+                      (track) => PopupMenuItem<UgreenSubtitleChoice>(
+                        value: UgreenEmbeddedSubtitle(track),
+                        height: 35,
+                        onTap: () => ugreen.selectSubtitle(
+                          UgreenEmbeddedSubtitle(track),
+                        ),
+                        child: Text(
+                          track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const .new(color: Colors.white, fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  if (external.isNotEmpty)
+                    ...external.map((path) {
+                      final choice = UgreenExternalSubtitle(path);
+                      return PopupMenuItem<UgreenSubtitleChoice>(
+                        value: choice,
+                        height: 35,
+                        onTap: () => ugreen.selectSubtitle(choice),
+                        child: Text(
+                          '外挂 · ${choice.name}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const .new(color: Colors.white, fontSize: 13),
+                        ),
+                      );
+                    }),
+                ];
+              },
+              child: SizedBox(
+                width: widgetWidth,
+                height: 30,
+                child: val is UgreenSubtitleOff
+                    ? const Icon(
+                        Icons.closed_caption_off_outlined,
+                        size: 22,
+                        color: Colors.white,
+                      )
+                    : const Icon(
+                        Icons.closed_caption_off_rounded,
+                        size: 22,
+                        color: Colors.white,
+                      ),
+              ),
+            );
+          }
+
           if (videoDetailController.subtitles.isNotEmpty) {
             final val = videoDetailController.vttSubtitlesIndex.value;
             return PopupMenuButton<int>(
@@ -980,7 +1060,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       if (isNotFileSource && anySeason) .episode,
       if (flag) .fit,
       if (!isVod && !isUgreen && isNotFileSource) .aiTranslate,
-      if (!isVod && !isUgreen) .subtitle,
+      if (!isVod) .subtitle,
       if (isUgreen) .audioTrack,
       .speed,
       if (isUgreen || (!isVod && isNotFileSource && flag)) .qa,

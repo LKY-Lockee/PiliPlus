@@ -30,6 +30,9 @@ abstract final class UgreenApi {
   static const String transcodeInfo = 'v2/stream/transcode/web/info';
   static const String transcodePlay = 'v2/stream/transcode/web/play';
   static const String transcodeM3u8 = 'v2/stream/transcode/web/m3u8';
+  static const String transcodeSubtitleList =
+      'v2/stream/transcode/subtitle/list';
+  static const String transcodeWebSubtitle = 'v2/stream/transcode/web/subtitle';
 
   // 云端接口
   static const String nodeInfoByAlias =

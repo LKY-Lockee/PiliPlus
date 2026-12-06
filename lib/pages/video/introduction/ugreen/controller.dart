@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models/common/video/subtitle_pref_type.dart';
 import 'package:PiliPlus/models_new/ugreen/detail.dart';
 import 'package:PiliPlus/models_new/ugreen/filter_options.dart';
 import 'package:PiliPlus/models_new/ugreen/play.dart';
 import 'package:PiliPlus/models_new/ugreen/related.dart';
+import 'package:PiliPlus/models_new/ugreen/subtitle.dart';
 import 'package:PiliPlus/models_new/ugreen/transcode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/stat_detail.dart';
@@ -21,9 +23,14 @@ import 'package:PiliPlus/plugin/ugreen/http/ugreen_video.dart';
 import 'package:PiliPlus/plugin/ugreen/ugreen_play_proxy.dart';
 import 'package:PiliPlus/plugin/ugreen/ugreen_service.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart' show SubtitleTrack, Tracks;
+
+typedef _UgreenPreparedPlayback = ({String url, int? subtitleId});
 
 class UgreenIntroController extends CommonIntroController {
   final service = UgreenService.to;
@@ -40,6 +47,10 @@ class UgreenIntroController extends CommonIntroController {
   final RxInt qualityIndex = (-1).obs;
   final Rxn<UgreenTranscodeInfo> transcode = Rxn<UgreenTranscodeInfo>();
   final RxInt audioIndex = (-1).obs;
+  final Rx<UgreenSubtitleChoice> subtitleChoice = Rx<UgreenSubtitleChoice>(
+    const UgreenSubtitleOff(),
+  );
+  final RxList<String> externalSubtitlePaths = <String>[].obs;
   final RxBool isDetailLoading = false.obs;
   final RxnString detailError = RxnString();
   final RxBool isFavorite = false.obs;
@@ -67,6 +78,13 @@ class UgreenIntroController extends CommonIntroController {
   int _lastReportedSeconds = -1;
   bool _reporting = false;
   bool _forceReportQueued = false;
+  final Map<String, String> _externalSubtitleVtt = {};
+  String? _lastSubtitleFilePath;
+  bool _switchingSubtitle = false;
+  StreamSubscription<Tracks>? _subtitleTracksSubscription;
+  String? _selectedHlsSubtitleId;
+  int _hlsSelectionToken = 0;
+  int _seekResetToken = 0;
 
   bool get isTv => (video.value?.type ?? _ugType) == 2;
 
@@ -135,6 +153,14 @@ class UgreenIntroController extends CommonIntroController {
     }
     return null;
   }
+
+  List<UgreenSubtitleTrack> get embeddedSubtitles =>
+      transcode.value?.subtitles ?? const [];
+
+  int? get _embeddedSubtitleId => switch (subtitleChoice.value) {
+    UgreenEmbeddedSubtitle(:final track) => track.id,
+    _ => null,
+  };
 
   String get coverUrl {
     final current = service.session.value;
@@ -206,9 +232,9 @@ class UgreenIntroController extends CommonIntroController {
     _initialEpisodeId = args['initialEpisodeId'] as int?;
     _initialEpisode = args['initialEpisode'] as int?;
     super.onInit();
-    videoDetailCtr.plPlayerController.addPositionListener(
-      onPositionChanged,
-    );
+    videoDetailCtr.plPlayerController
+      ..addPositionListener(onPositionChanged)
+      ..addSeekListener(_onSeekCompleted);
     loadFilterOptions();
     loadDetail();
   }
@@ -634,11 +660,13 @@ class UgreenIntroController extends CommonIntroController {
         final defaultIndex = audios.indexWhere((item) => item.isDefault);
         audioIndex.value = defaultIndex == -1 ? 0 : defaultIndex;
       }
+      _prepareSubtitlesForFile(infoRes.response, file);
       final seek = inheritPosition ?? _resumePosition(file);
       return await _startPlayback(
         runId,
         seek: seek,
         autoFullScreenFlag: autoFullScreenFlag,
+        subtitleId: _embeddedSubtitleId,
       );
     } catch (error) {
       if (!isClosed) {
@@ -669,6 +697,7 @@ class UgreenIntroController extends CommonIntroController {
     int runId, {
     Duration? seek,
     required bool autoFullScreenFlag,
+    int? subtitleId,
   }) async {
     final info = transcode.value;
     final file = currentFile;
@@ -693,11 +722,12 @@ class UgreenIntroController extends CommonIntroController {
         : 0;
     final prepared = await _preparePlayback(
       info,
-      file,
       qualities[index],
       base,
       current.token,
       current.clientId,
+      subtitleId: subtitleId,
+      allowSubtitleFallback: true,
     );
     if (_stale(runId)) {
       return false;
@@ -708,23 +738,27 @@ class UgreenIntroController extends CommonIntroController {
       _toast('无法播放该视频');
       return false;
     }
+    if (subtitleId != null && prepared.subtitleId == null) {
+      subtitleChoice.value = const UgreenSubtitleOff();
+    }
     qualityIndex.value = index;
     await _applyPrepared(
-      prepared,
+      prepared.url,
       seek: seek,
       autoFullScreenFlag: autoFullScreenFlag,
     );
     return !_stale(runId);
   }
 
-  Future<String?> _preparePlayback(
+  Future<_UgreenPreparedPlayback?> _preparePlayback(
     UgreenTranscodeInfo info,
-    UgreenPlayFile file,
     UgreenTranscodableResolution quality,
     String base,
     String token,
     String clientId, {
     int? audioId,
+    int? subtitleId,
+    bool allowSubtitleFallback = false,
   }) async {
     final current = service.session.value;
     if (current == null) {
@@ -734,6 +768,25 @@ class UgreenIntroController extends CommonIntroController {
     if (hash.isEmpty) {
       return null;
     }
+    var effectiveSubtitleId = subtitleId;
+    if (subtitleId != null) {
+      var switched = false;
+      try {
+        switched = (await UgreenVideoHttp.switchEmbeddedSubtitle(
+          current,
+          id: subtitleId,
+          taskId: _taskId,
+          timestamp: _timestamp,
+          srcType: _srcType,
+        )) is Success;
+      } catch (_) {}
+      if (!switched) {
+        if (!allowSubtitleFallback) {
+          return null;
+        }
+        effectiveSubtitleId = null;
+      }
+    }
     final m3u8File = '${hash}_${quality.resolution}.m3u8';
     final playRes = await UgreenVideoHttp.play(
       current,
@@ -741,7 +794,7 @@ class UgreenIntroController extends CommonIntroController {
       taskId: _taskId,
       timestamp: _timestamp,
       srcType: _srcType,
-      subtitleIndex: -1,
+      subtitleIndex: effectiveSubtitleId ?? -1,
       audioIndex: audioId ?? _currentAudioId(info),
       preferH265: info.hdr10,
     );
@@ -756,16 +809,39 @@ class UgreenIntroController extends CommonIntroController {
       srcType: _srcType,
       token: token,
     );
-    try {
-      return await UgreenPlayProxy.instance.prepare(
-        upstreamUrl: upstream,
-        token: token,
-        clientId: clientId,
-        taskId: _taskId,
-      );
-    } catch (_) {
+    final url = await _prepareProxyPlaylist(
+      upstream: upstream,
+      token: token,
+      clientId: clientId,
+      attempts: effectiveSubtitleId == null ? 1 : 3,
+    );
+    if (url == null) {
       return null;
     }
+    return (url: url, subtitleId: effectiveSubtitleId);
+  }
+
+  Future<String?> _prepareProxyPlaylist({
+    required String upstream,
+    required String token,
+    required String clientId,
+    required int attempts,
+  }) async {
+    for (var i = 0; i < attempts; i++) {
+      try {
+        return await UgreenPlayProxy.instance.prepare(
+          upstreamUrl: upstream,
+          token: token,
+          clientId: clientId,
+          taskId: _taskId,
+        );
+      } catch (_) {
+        if (i + 1 < attempts) {
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+        }
+      }
+    }
+    return null;
   }
 
   int? _currentAudioId(UgreenTranscodeInfo info) {
@@ -774,6 +850,390 @@ class UgreenIntroController extends CommonIntroController {
       return info.audios[index].id;
     }
     return null;
+  }
+
+  void _listenPlayerSubtitleTracks() {
+    final player = videoDetailCtr.plPlayerController.videoPlayerController;
+    if (player == null) {
+      return;
+    }
+    _subtitleTracksSubscription?.cancel();
+    _subtitleTracksSubscription = player.stream.tracks.listen((tracks) {
+      if (isClosed) {
+        return;
+      }
+      _onPlayerSubtitleTracks(tracks.subtitle);
+    });
+    _onPlayerSubtitleTracks(player.state.tracks.subtitle);
+  }
+
+  void _onSeekCompleted(Duration _) {
+    if (isClosed) {
+      return;
+    }
+    unawaited(_resetHlsSubtitleAfterSeek());
+  }
+
+  Future<void> _resetHlsSubtitleAfterSeek() async {
+    final choice = subtitleChoice.value;
+    if (choice is! UgreenEmbeddedSubtitle || !choice.track.isText) {
+      return;
+    }
+    final player = videoDetailCtr.plPlayerController.videoPlayerController;
+    if (player == null) {
+      return;
+    }
+    final current = player.state.track.subtitle;
+    final selectedId = _selectedHlsSubtitleId;
+    final selected = current.id != 'no' && current.id != 'auto'
+        ? current
+        : selectedId == null
+        ? null
+        : player.state.tracks.subtitle.firstWhereOrNull(
+            (e) => e.id == selectedId,
+          );
+    if (selected == null) {
+      return;
+    }
+    final token = ++_seekResetToken;
+    try {
+      await player.setSubtitleTrack(SubtitleTrack.no());
+      if (isClosed ||
+          token != _seekResetToken ||
+          subtitleChoice.value != choice) {
+        return;
+      }
+      await player.setSubtitleTrack(selected);
+    } catch (_) {
+      if (isClosed ||
+          token != _seekResetToken ||
+          subtitleChoice.value != choice) {
+        return;
+      }
+      try {
+        await player.setSubtitleTrack(selected);
+      } catch (_) {}
+    }
+  }
+
+  void _onPlayerSubtitleTracks(List<SubtitleTrack> tracks) {
+    final choice = subtitleChoice.value;
+    if (choice is! UgreenEmbeddedSubtitle || !choice.track.isText) {
+      return;
+    }
+    final candidates = tracks
+        .where((e) => e.id != 'auto' && e.id != 'no' && e.image != true)
+        .toList();
+    if (candidates.isEmpty) {
+      return;
+    }
+    final selected = _matchHlsSubtitleTrack(candidates, choice.track);
+    if (selected == null || _selectedHlsSubtitleId == selected.id) {
+      return;
+    }
+    final player = videoDetailCtr.plPlayerController.videoPlayerController;
+    if (player == null) {
+      return;
+    }
+    final token = ++_hlsSelectionToken;
+    _selectedHlsSubtitleId = selected.id;
+    unawaited(() async {
+      try {
+        await player.setSubtitleTrack(selected);
+      } catch (_) {
+        if (token == _hlsSelectionToken &&
+            _selectedHlsSubtitleId == selected.id) {
+          _selectedHlsSubtitleId = null;
+        }
+      }
+    }());
+  }
+
+  SubtitleTrack? _matchHlsSubtitleTrack(
+    List<SubtitleTrack> candidates,
+    UgreenSubtitleTrack target,
+  ) {
+    final title = target.title.trim().toLowerCase();
+    if (title.isNotEmpty) {
+      final matched = candidates.firstWhereOrNull(
+        (e) => e.title?.trim().toLowerCase() == title,
+      );
+      if (matched != null) {
+        return matched;
+      }
+    }
+    final languages = <String>{
+      target.rawLanguage.trim().toLowerCase(),
+      target.language.trim().toLowerCase(),
+    }..removeWhere((e) => e.isEmpty);
+    if (languages.isNotEmpty) {
+      final matched = candidates.firstWhereOrNull(
+        (e) =>
+            e.language != null &&
+            languages.contains(e.language!.trim().toLowerCase()),
+      );
+      if (matched != null) {
+        return matched;
+      }
+    }
+    final textTracks = transcode.value?.subtitles
+        .where((e) => e.isText)
+        .toList();
+    final index = textTracks?.indexWhere((e) => e.id == target.id) ?? -1;
+    if (index >= 0 && index < candidates.length) {
+      return candidates[index];
+    }
+    return candidates.firstOrNull;
+  }
+
+  void _prepareSubtitlesForFile(
+    UgreenTranscodeInfo info,
+    UgreenPlayFile file,
+  ) {
+    final fileChanged = _lastSubtitleFilePath != file.path;
+    if (fileChanged) {
+      _lastSubtitleFilePath = file.path;
+      externalSubtitlePaths.clear();
+      _externalSubtitleVtt.clear();
+      _selectedHlsSubtitleId = null;
+      _hlsSelectionToken++;
+      _seekResetToken++;
+      subtitleChoice.value = const UgreenSubtitleOff();
+      _selectDefaultSubtitle(info);
+    } else if (subtitleChoice.value case final UgreenEmbeddedSubtitle current) {
+      _rematchEmbeddedSubtitle(info, current.track);
+    }
+    unawaited(_loadExternalSubtitles(file.path));
+  }
+
+  void _rematchEmbeddedSubtitle(
+    UgreenTranscodeInfo info,
+    UgreenSubtitleTrack previous,
+  ) {
+    final match = info.subtitles.firstWhereOrNull(
+      (item) =>
+          item.id == previous.id ||
+          (item.title.isNotEmpty &&
+              item.title == previous.title &&
+              item.rawLanguage == previous.rawLanguage),
+    );
+    if (match == null) {
+      _selectDefaultSubtitle(info);
+    } else {
+      subtitleChoice.value = UgreenEmbeddedSubtitle(match);
+    }
+  }
+
+  void _selectDefaultSubtitle(UgreenTranscodeInfo info) {
+    if (Pref.subtitlePreferenceV2 == SubtitlePrefType.off) {
+      subtitleChoice.value = const UgreenSubtitleOff();
+      return;
+    }
+    final track =
+        info.subtitles.firstWhereOrNull((item) => item.isDefault) ??
+        info.subtitles.firstWhereOrNull((item) => item.isText);
+    subtitleChoice.value = track == null
+        ? const UgreenSubtitleOff()
+        : UgreenEmbeddedSubtitle(track);
+  }
+
+  Future<void> _loadExternalSubtitles(String videoPath) async {
+    final current = service.session.value;
+    if (current == null || _taskId.isEmpty || _timestamp.isEmpty) {
+      return;
+    }
+    final res = await UgreenVideoHttp.externalSubtitleFiles(
+      current,
+      videoPath: videoPath,
+      taskId: _taskId,
+      timestamp: _timestamp,
+      srcType: _srcType,
+    );
+    if (isClosed || videoPath != currentFile?.path) {
+      return;
+    }
+    if (res case Success(:final response)) {
+      externalSubtitlePaths.assignAll(response);
+    }
+  }
+
+  Future<String?> _loadExternalSubtitleVtt(
+    UgreenExternalSubtitle subtitle,
+  ) async {
+    final cached = _externalSubtitleVtt[subtitle.path];
+    if (cached != null) {
+      return cached;
+    }
+    final current = service.session.value;
+    if (current == null || _taskId.isEmpty || _timestamp.isEmpty) {
+      return null;
+    }
+    final res = await UgreenVideoHttp.subtitleCues(
+      current,
+      subtitlePath: subtitle.path,
+      taskId: _taskId,
+      timestamp: _timestamp,
+      srcType: _srcType,
+    );
+    if (res is Success<List<UgreenSubtitleCue>> && res.response.isNotEmpty) {
+      final vtt = buildUgreenSubtitleVtt(res.response);
+      _externalSubtitleVtt[subtitle.path] = vtt;
+      return vtt;
+    }
+    return null;
+  }
+
+  Future<void> _setExternalSubtitleTrack(
+    UgreenExternalSubtitle subtitle,
+    String vtt,
+  ) async {
+    await videoDetailCtr.plPlayerController.videoPlayerController
+        ?.setSubtitleTrack(
+          SubtitleTrack('memory://$vtt', subtitle.name, '', uri: true),
+        );
+  }
+
+  Future<void> _clearExternalSubtitleTrack() async {
+    await videoDetailCtr.plPlayerController.videoPlayerController
+        ?.setSubtitleTrack(SubtitleTrack.no());
+  }
+
+  Future<void> _restoreSelectedSubtitle() async {
+    if (subtitleChoice.value case final UgreenExternalSubtitle subtitle) {
+      final vtt = _externalSubtitleVtt[subtitle.path];
+      if (vtt != null) {
+        try {
+          await _setExternalSubtitleTrack(subtitle, vtt);
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _restoreSubtitleChoice(UgreenSubtitleChoice choice) async {
+    try {
+      switch (choice) {
+        case UgreenSubtitleOff():
+          await _clearExternalSubtitleTrack();
+        case UgreenEmbeddedSubtitle(:final track):
+          await _switchEmbeddedSubtitle(track.id, target: choice);
+        case UgreenExternalSubtitle():
+          final vtt = _externalSubtitleVtt[choice.path];
+          if (vtt != null) {
+            await _setExternalSubtitleTrack(choice, vtt);
+          }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> selectSubtitle(UgreenSubtitleChoice choice) async {
+    if (_switchingSubtitle || isClosed) {
+      return;
+    }
+    if (choice == subtitleChoice.value) {
+      return;
+    }
+    _selectedHlsSubtitleId = null;
+    _hlsSelectionToken++;
+    _switchingSubtitle = true;
+    final previous = subtitleChoice.value;
+    try {
+      switch (choice) {
+        case UgreenSubtitleOff():
+          await _clearExternalSubtitleTrack();
+          if (previous is UgreenEmbeddedSubtitle) {
+            final ok = await _switchEmbeddedSubtitle(null, target: choice);
+            if (!ok) {
+              subtitleChoice.value = previous;
+              await _restoreSubtitleChoice(previous);
+              _toast('切换字幕失败');
+              return;
+            }
+          }
+          subtitleChoice.value = choice;
+        case UgreenEmbeddedSubtitle(:final track):
+          if (previous is UgreenExternalSubtitle) {
+            await _clearExternalSubtitleTrack();
+          }
+          final ok = await _switchEmbeddedSubtitle(track.id, target: choice);
+          if (!ok) {
+            subtitleChoice.value = previous;
+            await _restoreSubtitleChoice(previous);
+            _toast('切换字幕失败');
+            return;
+          }
+          subtitleChoice.value = choice;
+        case UgreenExternalSubtitle():
+          final vtt = await _loadExternalSubtitleVtt(choice);
+          if (vtt == null) {
+            _toast('加载字幕失败');
+            return;
+          }
+          if (previous is UgreenEmbeddedSubtitle) {
+            final ok = await _switchEmbeddedSubtitle(
+              null,
+              target: const UgreenSubtitleOff(),
+            );
+            if (!ok) {
+              subtitleChoice.value = previous;
+              await _restoreSubtitleChoice(previous);
+              _toast('切换字幕失败');
+              return;
+            }
+          }
+          subtitleChoice.value = choice;
+          await _setExternalSubtitleTrack(choice, vtt);
+      }
+    } catch (_) {
+      subtitleChoice.value = previous;
+      await _restoreSubtitleChoice(previous);
+      _toast('切换字幕失败');
+    } finally {
+      _switchingSubtitle = false;
+    }
+  }
+
+  Future<bool> _switchEmbeddedSubtitle(
+    int? id, {
+    required UgreenSubtitleChoice target,
+  }) async {
+    final info = transcode.value;
+    final quality = currentQuality;
+    final current = service.session.value;
+    if (info == null || quality == null || current == null) {
+      return false;
+    }
+    final base = await UgreenEndpoint.resolve(current);
+    if (base == null) {
+      return false;
+    }
+    final runId = ++_runId;
+    final seek = _position;
+    subtitleChoice.value = target;
+    _showLoading('切换字幕');
+    try {
+      final prepared = await _preparePlayback(
+        info,
+        quality,
+        base,
+        current.token,
+        current.clientId,
+        subtitleId: id,
+      );
+      if (_stale(runId)) {
+        return false;
+      }
+      if (prepared == null || (id != null && prepared.subtitleId != id)) {
+        return false;
+      }
+      await _applyPrepared(
+        prepared.url,
+        seek: seek,
+        autoFullScreenFlag: false,
+      );
+      return true;
+    } finally {
+      _dismissLoading();
+    }
   }
 
   Future<void> _applyPrepared(
@@ -800,6 +1260,11 @@ class UgreenIntroController extends CommonIntroController {
     await videoDetailCtr.playerInit(
       autoFullScreenFlag: autoFullScreenFlag,
     );
+    _selectedHlsSubtitleId = null;
+    _hlsSelectionToken++;
+    _seekResetToken++;
+    _listenPlayerSubtitleTracks();
+    await _restoreSelectedSubtitle();
   }
 
   Future<void> switchQuality(int index) async {
@@ -810,9 +1275,8 @@ class UgreenIntroController extends CommonIntroController {
       return;
     }
     final info = transcode.value;
-    final file = currentFile;
     final current = service.session.value;
-    if (info == null || file == null || current == null) {
+    if (info == null || currentFile == null || current == null) {
       return;
     }
     final base = await UgreenEndpoint.resolve(current);
@@ -826,11 +1290,11 @@ class UgreenIntroController extends CommonIntroController {
     try {
       final prepared = await _preparePlayback(
         info,
-        file,
         qualities[index],
         base,
         current.token,
         current.clientId,
+        subtitleId: _embeddedSubtitleId,
       );
       if (_stale(runId)) {
         return;
@@ -841,7 +1305,7 @@ class UgreenIntroController extends CommonIntroController {
       }
       qualityIndex.value = index;
       await _applyPrepared(
-        prepared,
+        prepared.url,
         seek: seek,
         autoFullScreenFlag: false,
       );
@@ -859,10 +1323,9 @@ class UgreenIntroController extends CommonIntroController {
 
   Future<void> _reloadTracks({required int audio}) async {
     final info = transcode.value;
-    final file = currentFile;
     final quality = currentQuality;
     final current = service.session.value;
-    if (info == null || file == null || quality == null || current == null) {
+    if (info == null || quality == null || current == null) {
       return;
     }
     final base = await UgreenEndpoint.resolve(current);
@@ -876,7 +1339,6 @@ class UgreenIntroController extends CommonIntroController {
     try {
       final prepared = await _preparePlayback(
         info,
-        file,
         quality,
         base,
         current.token,
@@ -884,6 +1346,7 @@ class UgreenIntroController extends CommonIntroController {
         audioId: audio >= 0 && audio < info.audios.length
             ? info.audios[audio].id
             : null,
+        subtitleId: _embeddedSubtitleId,
       );
       if (_stale(runId)) {
         return;
@@ -894,7 +1357,7 @@ class UgreenIntroController extends CommonIntroController {
       }
       audioIndex.value = audio;
       await _applyPrepared(
-        prepared,
+        prepared.url,
         seek: seek,
         autoFullScreenFlag: false,
       );
@@ -1026,10 +1489,7 @@ class UgreenIntroController extends CommonIntroController {
     final player = videoDetailCtr.plPlayerController;
     if (player.playRepeat == PlayRepeat.listCycle && episodes.isNotEmpty) {
       if (episodes.length == 1) {
-        final controller = player.videoPlayerController;
-        if (controller != null) {
-          controller.seek(Duration.zero).whenComplete(controller.play);
-        }
+        player.seekTo(Duration.zero).whenComplete(player.play);
       } else {
         playEpisode(0, autoplay: true);
       }
@@ -1161,9 +1621,11 @@ class UgreenIntroController extends CommonIntroController {
   @override
   void onClose() {
     _runId++;
-    videoDetailCtr.plPlayerController.removePositionListener(
-      onPositionChanged,
-    );
+    _subtitleTracksSubscription?.cancel();
+    _subtitleTracksSubscription = null;
+    videoDetailCtr.plPlayerController
+      ..removePositionListener(onPositionChanged)
+      ..removeSeekListener(_onSeekCompleted);
     _seasonController?.dispose();
     _seasonController = null;
     unawaited(saveProgress(force: true));

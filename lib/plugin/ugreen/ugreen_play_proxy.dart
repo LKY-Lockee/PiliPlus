@@ -248,6 +248,7 @@ class UgreenPlayProxy {
     required String allowedHost,
   }) {
     final buffer = StringBuffer();
+    var nextLineIsPlaylist = false;
     for (final rawLine in const LineSplitter().convert(text)) {
       final line = rawLine.trim();
       if (line.isEmpty) {
@@ -255,6 +256,10 @@ class UgreenPlayProxy {
         continue;
       }
       if (line.startsWith('#')) {
+        final isPlaylistUri =
+            line.startsWith('#EXT-X-MEDIA:') ||
+            line.startsWith('#EXT-X-I-FRAME-STREAM-INF:') ||
+            line.startsWith('#EXT-X-IMAGE-STREAM-INF:');
         buffer.writeln(
           line.replaceAllMapped(RegExp('URI="([^"]+)"'), (match) {
             final uri = _localUri(
@@ -264,10 +269,14 @@ class UgreenPlayProxy {
               clientId: clientId,
               taskId: taskId,
               allowedHost: allowedHost,
+              forcePlaylist: isPlaylistUri,
             );
             return 'URI="$uri"';
           }),
         );
+        if (line.startsWith('#EXT-X-STREAM-INF:')) {
+          nextLineIsPlaylist = true;
+        }
         continue;
       }
       buffer.writeln(
@@ -278,8 +287,10 @@ class UgreenPlayProxy {
           clientId: clientId,
           taskId: taskId,
           allowedHost: allowedHost,
+          forcePlaylist: nextLineIsPlaylist,
         ),
       );
+      nextLineIsPlaylist = false;
     }
     return buffer.toString();
   }
@@ -291,6 +302,7 @@ class UgreenPlayProxy {
     required String clientId,
     required String taskId,
     required String allowedHost,
+    bool forcePlaylist = false,
   }) {
     var uri = Uri.parse(raw);
     if (!uri.isAbsolute) {
@@ -308,13 +320,17 @@ class UgreenPlayProxy {
           '$url${url.contains('?') ? '&' : '?'}'
           'token=${Uri.encodeComponent(token)}';
     }
-    final kind = uri.path.endsWith('.m3u8') ? 'hls.m3u8' : 'seg';
+    final kind = forcePlaylist || _isPlaylist(uri) ? 'hls.m3u8' : 'seg';
     final taskQuery = taskId.isEmpty ? '' : '&t=${_b64(taskId)}';
     return '$_base/$kind'
         '?u=${_b64(url)}'
         '&cid=${Uri.encodeComponent(clientId)}'
         '&h=${Uri.encodeComponent(allowedHost)}'
         '$taskQuery';
+  }
+
+  bool _isPlaylist(Uri uri) {
+    return uri.path.endsWith('.m3u8') || uri.path.endsWith('/m3u8');
   }
 
   Map<String, String> _headers(String clientId) {

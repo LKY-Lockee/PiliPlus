@@ -2,6 +2,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/ugreen/detail.dart';
 import 'package:PiliPlus/models_new/ugreen/related.dart';
 import 'package:PiliPlus/models_new/ugreen/session.dart';
+import 'package:PiliPlus/models_new/ugreen/subtitle.dart';
 import 'package:PiliPlus/models_new/ugreen/transcode.dart';
 import 'package:PiliPlus/plugin/ugreen/http/ugreen_api.dart';
 import 'package:PiliPlus/plugin/ugreen/http/ugreen_endpoint.dart';
@@ -153,6 +154,103 @@ abstract final class UgreenVideoHttp {
       return res;
     }
     return const Success(null);
+  }
+
+  static Future<LoadingState<void>> switchEmbeddedSubtitle(
+    UgreenSession session, {
+    required int id,
+    required String taskId,
+    required String timestamp,
+    int srcType = 2,
+  }) async {
+    final res = await UgreenEndpoint.request(
+      session,
+      '${UgreenApi.transcodeWebSubtitle}/$id',
+      method: 'POST',
+      data: {
+        'task_id': taskId,
+        'timestamp': timestamp,
+        'src_type': srcType,
+      },
+    );
+    if (res is Error) {
+      return res;
+    }
+    return const Success(null);
+  }
+
+  static Future<LoadingState<List<String>>> externalSubtitleFiles(
+    UgreenSession session, {
+    required String videoPath,
+    required String taskId,
+    required String timestamp,
+    int srcType = 2,
+  }) async {
+    final res = await UgreenEndpoint.request(
+      session,
+      UgreenApi.transcodeSubtitleList,
+      method: 'POST',
+      data: {
+        'videoPath': videoPath,
+        'supports': const ['srt', 'ass'],
+        'task_id': taskId,
+        'timestamp': timestamp,
+        'src_type': srcType,
+      },
+    );
+    if (res is Error) {
+      return res;
+    }
+    if (res is! Success<Map<String, dynamic>>) {
+      return const Error('加载失败');
+    }
+    final data = res.response['data'];
+    final items = data is Map ? data['result'] : null;
+    return Success(
+      (items is List ? items : const [])
+          .map((e) => e?.toString() ?? '')
+          .where((e) => e.isNotEmpty)
+          .toList(),
+    );
+  }
+
+  static Future<LoadingState<List<UgreenSubtitleCue>>> subtitleCues(
+    UgreenSession session, {
+    required String subtitlePath,
+    required String taskId,
+    required String timestamp,
+    int srcType = 2,
+  }) async {
+    final res = await UgreenEndpoint.request(
+      session,
+      UgreenApi.transcodeWebSubtitle,
+      query: {
+        'subtitle_path': subtitlePath,
+        'task_id': taskId,
+        'timestamp': timestamp,
+        'src_type': srcType,
+      },
+    );
+    if (res is Error) {
+      return res;
+    }
+    if (res is! Success<Map<String, dynamic>>) {
+      return const Error('加载失败');
+    }
+    final data = res.response['data'];
+    final items = data is Map ? data['result'] : null;
+    final cues = <UgreenSubtitleCue>[];
+    if (items is List) {
+      for (final item in items) {
+        if (item is Map) {
+          final cue = UgreenSubtitleCue.fromJson(item.cast());
+          if (cue != null) {
+            cues.add(cue);
+          }
+        }
+      }
+    }
+    return Success(cues);
   }
 
   static String m3u8Url(
